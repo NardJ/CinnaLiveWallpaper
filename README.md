@@ -4,7 +4,11 @@ A configurable **video wallpaper** for **Linux Mint Cinnamon on X11**, with an i
 
 The app runs video behind the desktop icons using **MPV and xwinwrap**. It is designed to work alongside **Nemo Desktop**: Live Wallpaper marks its wallpaper window so Nemo can continue managing desktop icons and the right-click menu.
 
-> **Current UI release: v91.9.** The accompanying ZIP is a **safe UI-only update for an existing v91.8 installation**, not a standalone first-time installer. A complete installation also requires the supporting files, Cinnamon applet and launch script from the main project distribution.
+**Release:** v91.9 + **Fast Applet Startup** + **Seamless Login**. This archive is the **complete source distribution** for new installations and existing installations. It contains the settings program, Nemo integration, login helper, Cinnamon panel applet, installer, icons and dependency setup scripts. No previously published ZIP is required.
+
+**Faster Cinnamon login:** the panel applet no longer launches a synchronous Python status process when Cinnamon initializes; its menu still refreshes the status when opened. On the tested Linux Mint desktop the applet loaded in **7–29 ms**, versus **hundreds of milliseconds** before the hotfix. Results vary by system.
+
+**Seamless video startup:** with **Start last video on login** enabled, the application waits for Cinnamon and Nemo, gives the X11 desktop an additional **6 seconds** to settle, starts the video surface invisible and reveals it only once MPV video output is initialized. This prevents the black flash between the saved poster and the video. The user confirmed the transition works on Linux Mint Cinnamon / NVIDIA X11. Interactive **Apply** and `--restore` remain immediate and unchanged.
 
 ## Features
 
@@ -15,7 +19,7 @@ The app runs video behind the desktop icons using **MPV and xwinwrap**. It is de
 - **Video duration:** display local file durations and cached online metadata in the Favorites list. Missing online durations may stay unknown if the service blocks metadata access.
 - **Preview and poster:** show a preview and optionally sync the static Cinnamon wallpaper to the selected stream's first frame.
 - **Playback controls:** optional audio, volume, brightness, contrast, aspect/fit controls, fullscreen behavior, hardware decoding and YouTube browser-cookie access.
-- **Login startup:** optionally restore the last playing video on login.
+- **Login startup:** optionally restore the last playing video after Cinnamon/Nemo are ready, without briefly showing a black video overlay (X11 only).
 - **Cinnamon panel integration:** use the applet to open settings and stop the video without replacing Nemo Desktop.
 - **Offline download management:** keep multiple saved resolutions, inspect them individually, remove selected copies, or explicitly **Remove all**.
 
@@ -53,26 +57,23 @@ Each video URL / quality combination has its own hashed directory. A missing fav
 
 YouTube and other hosting sites can restrict or block downloads. Live Wallpaper does not guarantee access or circumvent site permissions. Only download media you are allowed to use.
 
-## Installation and updates
+## Install from this complete GitHub release
 
-**Existing v91.8 installation → v91.9:** close the Settings window; the currently playing video can stay running.
+Unzip the release and run its installer under the target user's desktop account:
 
 ```bash
-cd ~/Downloads
-unzip -o live-wallpaper-v91.9-download-manager.zip
-cd LiveWallpaper-v91.9-download-manager
-bash upgrade-ui.sh
+unzip -o live-wallpaper-v91.9-github-seamless-complete.zip
+cd LiveWallpaper-v91.9-GitHub
+bash install.sh
 ```
 
-This update verifies the exact source revision and replaces **only** `~/LiveWallpaper/live_wallpaper.py`. A timestamped backup of that file is created under:
+The installer checks dependencies with `setup-dependencies.sh` (this may use `apt` and download user-local tools). If all dependencies are already present and you do not want that step, run `LW_SKIP_DEPENDENCIES=1 bash install.sh` instead.
 
-```text
-~/.local/share/live-wallpaper-backups/ui-v91.9/
-```
+For **existing installations**, the installer makes timestamped backups of application source, the applet and launcher, without deleting favorites, cache or configuration. It does **not** forcibly stop MPV, restart Cinnamon, or overwrite your current XDG startup preference. New applet code is loaded after the **next login/reboot**. The Settings Python application is updated immediately for subsequent launches. Close any open Settings window before installing.
 
-Existing favorites, settings, videos, Cinnamon applet, login helper and Nemo integration are left alone. If the local source has been modified, the installer refuses to overwrite it.
+For this consolidated release, always prefer `install.sh`. The legacy `upgrade-ui.sh` updates the Settings program only; it does **not** install the fast applet or the seamless-login visibility helper.
 
-**Fresh installation:** use the complete project distribution, which includes `install.sh`, `setup-dependencies.sh`, `dependency_support.py`, `poster_background.py`, `nemo_desktop_bridge.py`, and `live-wallpaper@nard/`. Run the full installer from that distribution before applying a version-specific UI-only update. Do not run `upgrade-ui.sh` against an unrelated or older source version.
+After installation, look for Live Wallpaper in the Cinnamon panel or launch `~/.local/bin/live-wallpaper --show`. If the panel icon was not already added, add the **Live Wallpaper** applet through Cinnamon's Applets settings. No changes to Nemo's desktop icon management are needed.
 
 ## Typical use
 
@@ -108,11 +109,23 @@ Stop Live Wallpaper and reveal the regular Cinnamon wallpaper:
 
 If videos turn black **immediately after a graphics-driver update**, reboot before changing MPV settings. A running older NVIDIA kernel module can conflict with newly installed OpenGL/EGL/Vulkan libraries. A black desktop does not necessarily mean a video file or favorite was deleted.
 
+### Login poster-to-video transition
+
+Enable **Start last video on login** in Advanced settings to start the saved video after Cinnamon and Nemo are ready. The login helper waits an additional **six seconds** for the X11 compositor to settle, then launches the xwinwrap surface with zero opacity and reveals that same verified window after MPV reports initialized video output. The static Cinnamon poster remains visible during preparation. This logic applies **only to login autostart**; the Apply button and manual restore are not delayed.
+
+Check the login log:
+
+```bash
+tail -n 25 ~/.config/live-wallpaper/autostart.log
+```
+
+A successful first attempt records `Video visible after hidden startup (attempt 1)`. If the window cannot be verified/revealed, the helper cleans up its own failed playback to preserve the static poster instead of leaving an invisible player. The transition relies on X11 compositor support for `_NET_WM_WINDOW_OPACITY` and does not apply to Wayland.
+
 ## Application data
 
 | Path | Contents |
 | --- | --- |
-| `~/LiveWallpaper/` | Installed application and supporting Python files |
+| `~/LiveWallpaper/` | Installed application and supporting Python files, including `login_wallpaper_visibility.py` |
 | `~/.config/live-wallpaper/config.json` | Favorites, playback and other settings |
 | `~/.config/live-wallpaper/duration-cache.json` | Cached metadata for online durations |
 | `~/.config/live-wallpaper/stream.log` | Player and streaming diagnostics |
@@ -124,3 +137,16 @@ If videos turn black **immediately after a graphics-driver update**, reboot befo
 The full application uses an X11 wallpaper surface behind Nemo's icons. It does not need to disable Nemo Desktop. Applying an unchanged favorite should avoid unnecessary MPV restarts. New downloads do not overwrite or automatically delete earlier saved qualities. The **Remove downloads** dialog only deletes cached video copies after an explicit selection and confirmation; **Remove all** is a distinct, explicitly confirmed action.
 
 This project is maintained as a Linux Mint Cinnamon desktop utility. Hardware rendering, GTK layout, browser access and media-hosting behavior depend on the user's actual desktop environment and should be tested there after updates.
+
+## Release contents and source code
+
+- `live_wallpaper.py`: Settings, favorites, playback, download manager, diagnostics.
+- `autostart_restore.py`: login helper, honors **Start last video on login** and performs the six-second X11 settle and seamless restore.
+- `login_wallpaper_visibility.py`: verifies the specific xwinwrap/MPV window from this login before revealing it.
+- `live-wallpaper@nard/`: Cinnamon applet (fast-start patch), metadata, icon assets.
+- `poster_background.py` and `nemo_desktop_bridge.py`: static poster and Nemo compatibility.
+- `dependency_support.py`, `setup-dependencies.sh`, `web_capture.py`: supporting utilities.
+- `install.sh`, `upgrade-ui.sh`: full installer and historical UI-only updater.
+- `tests/`: non-GTK regression tests for Download Manager, applet and seamless-login transition.
+
+The repository should contain these **extracted source files**; the ZIP itself is suitable as a **GitHub Releases asset**. The archive intentionally contains no user settings, favorites, browser cookies, downloaded videos or personal metadata.
